@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qwen3.6 Local Agent — Excel & Điều khiển máy tính</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #161a23;
+      --panel-2: #1d2230;
+      --border: #2a3142;
+      --text: #e6ebf5;
+      --muted: #93a0b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--amber); display: inline-block; }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(34,197,94,0.6); }
+    .dot.err { background: var(--red); }
+    .controls { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+    .toggle { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+    .toggle input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+    .btn-sm {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .btn-sm:hover { border-color: var(--accent); }
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .msg {
+      padding: 14px 16px;
+      border-radius: 12px;
+      line-height: 1.55;
+      font-size: 14px;
+      max-width: 92%;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: #1e3a5f;
+      border: 1px solid #2b548a;
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      width: 100%;
+    }
+    .msg pre {
+      background: #0b0d12;
+      padding: 10px 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12.5px;
+    }
+    .msg table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 8px 0;
+      font-size: 13px;
+    }
+    .msg th, .msg td {
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      text-align: left;
+    }
+    .msg th { background: var(--panel-2); }
+    .tool-card {
+      background: #121620;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 8px 0;
+      font-size: 12.5px;
+    }
+    .tool-card summary { cursor: pointer; color: #93c5fd; font-weight: 600; }
+    .tool-card img { max-width: 100%; border-radius: 6px; margin-top: 8px; border: 1px solid var(--border); }
+    .approval-box {
+      background: #231c10;
+      border: 1px solid var(--amber);
+      border-radius: 10px;
+      padding: 14px;
+      margin: 8px 0;
+    }
+    .approval-box h4 { margin: 0 0 8px 0; color: #fcd34d; font-size: 14px; }
+    .approval-actions { display: flex; gap: 10px; margin-top: 10px; }
+    .btn-approve { background: var(--green); color: #052e16; font-weight: 600; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; }
+    .btn-reject { background: var(--red); color: #fff; font-weight: 600; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; }
+    .download-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #123320;
+      border: 1px solid #22c55e;
+      color: #86efac;
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+    .meta { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+    .composer-wrap {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 12px 20px 16px;
+    }
+    .composer {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .attachments { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chip button { background: none; border: none; color: var(--muted); cursor: pointer; padding: 0; font-size: 14px; }
+    .input-row { display: flex; gap: 8px; align-items: flex-end; }
+    textarea {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 14px;
+      font-family: inherit;
+      resize: none;
+      min-height: 46px;
+      max-height: 160px;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); }
+    .btn-icon {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+    .btn-icon:hover { border-color: var(--accent); }
+    .btn-send {
+      background: var(--accent);
+      border: none;
+      color: #fff;
+      font-weight: 600;
+      padding: 11px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .btn-send:hover { background: var(--accent-hover); }
+    .btn-send:disabled { opacity: 0.5; cursor: not-allowed; }
+    .drop-hint {
+      border: 2px dashed var(--accent) !important;
+      background: rgba(59, 130, 246, 0.08) !important;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span id="statusDot" class="dot"></span>
+      <span>Qwen3.6 35B-A3B Local Agent</span>
+      <span style="font-size:12px;color:var(--muted);font-weight:400;">Excel · Python · Điều khiển PC</span>
+    </div>
+    <div class="controls">
+      <label class="toggle" title="Khi bật, mọi lệnh điều khiển máy tính (PowerShell, click, gõ phím, mở app) sẽ hỏi xác nhận trước khi chạy">
+        <input type="checkbox" id="safeMode" checked />
+        Hỏi xác nhận khi điều khiển PC
+      </label>
+      <label class="toggle" title="Bật chế độ suy luận sâu (chậm hơn nhưng kỹ hơn cho bài toán phức tạp)">
+        <input type="checkbox" id="thinkingMode" />
+        Suy luận sâu
+      </label>
+      <button class="btn-sm" onclick="resetChat()">+ Hội thoại mới</button>
+    </div>
+  </header>
+
+  <main id="chat">
+    <div class="msg assistant">
+      <strong>Xin chào!</strong> Em đã kết nối với <code>Qwen3.6 35B-A3B</code> đang chạy cục bộ trên <strong>Intel Arc B390 (Vulkan)</strong>.
+      <ul>
+        <li><strong>Upload & Phân tích Excel:</strong> Kéo thả hoặc bấm <strong>📎 Đính kèm</strong> để tải file <code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>, <code>.docx</code>, <code>.pdf</code>, hoặc ảnh. Model sẽ tự chạy Python (<code>pandas</code>/<code>openpyxl</code>) tính toán chính xác và xuất file Excel mới cho anh tải về.</li>
+        <li><strong>Điều khiển máy tính Windows:</strong> Anh có thể yêu cầu mở ứng dụng/web, chạy lệnh PowerShell, chụp màn hình để quan sát, click chuột, gõ tiếng Việt, hoặc quản lý file.</li>
+      </ul>
+    </div>
+  </main>
+
+  <div class="composer-wrap" id="dropZone">
+    <div class="composer">
+      <div class="attachments" id="attachmentsBar"></div>
+      <div class="input-row">
+        <input type="file" id="fileInput" multiple accept=".xlsx,.xls,.csv,.pdf,.docx,.txt,.md,.json,.py,.png,.jpg,.jpeg,.webp" style="display:none" />
+        <button class="btn-icon" onclick="document.getElementById('fileInput').click()">📎 Excel / File</button>
+        <textarea id="prompt" rows="1" placeholder="Nhập yêu cầu (vd: Phân tích file Excel này, hoặc Mở Notepad và gõ...) — Enter để gửi"></textarea>
+        <button class="btn-send" id="sendBtn" onclick="sendMessage()">Gửi</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let sessionId = null;
+    let pendingAttachments = [];
+    let busy = false;
+
+    async function checkHealth() {
+      const dot = document.getElementById('statusDot');
+      try {
+        const r = await fetch('/api/health');
+        const d = await r.json();
+        dot.className = 'dot ' + (d.llama_server ? 'ok' : 'err');
+        dot.title = d.llama_server ? 'llama-server sẵn sàng (127.0.0.1:8080)' : 'llama-server chưa chạy';
+      } catch {
+        dot.className = 'dot err';
+      }
+    }
+    checkHealth();
+    setInterval(checkHealth, 10000);
+
+    const fileInput = document.getElementById('fileInput');
+    fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+    const dropZone = document.getElementById('dropZone');
+    ['dragenter', 'dragover'].forEach(ev => dropZone.addEventListener(ev, e => {
+      e.preventDefault(); dropZone.classList.add('drop-hint');
+    }));
+    ['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, e => {
+      e.preventDefault(); dropZone.classList.remove('drop-hint');
+    }));
+    dropZone.addEventListener('drop', (e) => handleFiles(e.dataTransfer.files));
+
+    async function handleFiles(files) {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append('file', file);
+        const r = await fetch('/api/upload', { method: 'POST', body: fd });
+        const info = await r.json();
+        pendingAttachments.push(info);
+      }
+      fileInput.value = '';
+      renderAttachments();
+    }
+
+    function renderAttachments() {
+      const bar = document.getElementById('attachmentsBar');
+      bar.innerHTML = '';
+      pendingAttachments.forEach((a, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        const icon = a.kind === 'excel' ? '📊' : a.kind === 'image' ? '🖼️' : '📄';
+        chip.innerHTML = `${icon} ${a.filename} <button onclick="removeAttachment(${idx})">×</button>`;
+        bar.appendChild(chip);
+      });
+    }
+
+    function removeAttachment(idx) {
+      pendingAttachments.splice(idx, 1);
+      renderAttachments();
+    }
+
+    function addBubble(role, html) {
+      const chat = document.getElementById('chat');
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.innerHTML = html;
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+      return div;
+    }
+
+    function renderEventsHtml(events) {
+      if (!events || !events.length) return '';
+      return events.map(ev => {
+        const imgHtml = ev.screenshot_url ? `<img src="${ev.screenshot_url}" alt="Screenshot" />` : '';
+        return `<details class="tool-card">
+          <summary>🛠️ ${ev.tool}</summary>
+          <pre>Tham số: ${escapeHtml(JSON.stringify(ev.arguments, null, 2))}\n\nKết quả: ${escapeHtml(JSON.stringify(ev.result, null, 2))}</pre>
+          ${imgHtml}
+        </details>`;
+      }).join('');
+    }
+
+    function renderDownloadsHtml(files) {
+      if (!files || !files.length) return '';
+      const links = files.map(f => `<a class="download-link" href="/api/outputs/${encodeURIComponent(f)}" download>⬇️ Tải ${escapeHtml(f)}</a>`).join('');
+      return `<div class="download-bar">${links}</div>`;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    }
+
+    function renderResponse(data, targetDiv) {
+      let html = '';
+      if (data.reasoning) {
+        html += `<details class="tool-card"><summary>💭 Quá trình suy luận</summary><pre>${escapeHtml(data.reasoning)}</pre></details>`;
+      }
+      html += renderEventsHtml(data.events);
+
+      if (data.status === 'needs_approval') {
+        const pt = data.pending_tool;
+        html += `<div class="approval-box">
+          <h4>⚠️ Yêu cầu xác nhận điều khiển máy tính: <code>${escapeHtml(pt.name)}</code></h4>
+          <pre>${escapeHtml(JSON.stringify(pt.arguments, null, 2))}</pre>
+          <div class="approval-actions">
+            <button class="btn-approve" onclick="sendApproval(true, this)">✅ Cho phép thực thi</button>
+            <button class="btn-reject" onclick="sendApproval(false, this)">❌ Từ chối</button>
+          </div>
+        </div>`;
+      } else {
+        html += marked.parse(data.reply || '(Không có nội dung trả lời)');
+        html += renderDownloadsHtml(data.generated_files);
+        if (data.speed_tps) {
+          html += `<div class="meta">⚡ Tốc độ sinh: ${data.speed_tps} tok/s</div>`;
+        }
+      }
+      targetDiv.innerHTML = html;
+      const chat = document.getElementById('chat');
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function sendMessage() {
+      if (busy) return;
+      const input = document.getElementById('prompt');
+      const text = input.value.trim();
+      if (!text && !pendingAttachments.length) return;
+
+      const atts = [...pendingAttachments];
+      pendingAttachments = [];
+      renderAttachments();
+      input.value = '';
+
+      const attBadges = atts.map(a => `<span class="chip">${escapeHtml(a.filename)}</span>`).join(' ');
+      addBubble('user', `${attBadges ? attBadges + '<br/>' : ''}${escapeHtml(text).replace(/\n/g, '<br/>')}`);
+
+      busy = true;
+      document.getElementById('sendBtn').disabled = true;
+      const replyDiv = addBubble('assistant', '⏳ Đang xử lý...');
+
+      try {
+        const r = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            session_id: sessionId,
+            message: text || 'Hãy phân tích các file đã đính kèm.',
+            attachments: atts,
+            safe_mode: document.getElementById('safeMode').checked,
+            enable_thinking: document.getElementById('thinkingMode').checked,
+          }),
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || 'Lỗi server');
+        sessionId = data.session_id;
+        renderResponse(data, replyDiv);
+      } catch (err) {
+        replyDiv.innerHTML = `<span style="color:var(--red)">Lỗi: ${escapeHtml(err.message)}</span>`;
+      } finally {
+        busy = false;
+        document.getElementById('sendBtn').disabled = false;
+      }
+    }
+
+    async function sendApproval(approve, btn) {
+      if (busy) return;
+      btn.parentElement.innerHTML = approve ? '⏳ Đang thực thi...' : '⏳ Đang báo từ chối...';
+      busy = true;
+      document.getElementById('sendBtn').disabled = true;
+      const replyDiv = addBubble('assistant', '⏳ Đang tiếp tục...');
+
+      try {
+        const r = await fetch('/api/approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            session_id: sessionId,
+            approve,
+            safe_mode: document.getElementById('safeMode').checked,
+            enable_thinking: document.getElementById('thinkingMode').checked,
+          }),
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.detail || 'Lỗi server');
+        renderResponse(data, replyDiv);
+      } catch (err) {
+        replyDiv.innerHTML = `<span style="color:var(--red)">Lỗi: ${escapeHtml(err.message)}</span>`;
+      } finally {
+        busy = false;
+        document.getElementById('sendBtn').disabled = false;
+      }
+    }
+
+    async function resetChat() {
+      if (sessionId) await fetch('/api/reset?session_id=' + encodeURIComponent(sessionId), { method: 'POST' });
+      sessionId = null;
+      document.getElementById('chat').innerHTML = '<div class="msg assistant">Đã bắt đầu hội thoại mới.</div>';
+    }
+
+    document.getElementById('prompt').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+  </script>
+</body>
+</html>
